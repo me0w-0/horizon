@@ -1,0 +1,88 @@
+name: Build Horizon
+
+on:
+  workflow_dispatch:
+    inputs:
+      os:
+        description: "Operating System"
+        required: true
+        default: "windows-latest"
+        type: choice
+        options:
+          - windows-latest
+          - ubuntu-latest
+          - macos-latest
+      target:
+        description: "What to build"
+        required: true
+        default: "portable"
+        type: choice
+        options:
+          - portable
+          - launcher
+          - client
+
+jobs:
+  build:
+    runs-on: ${{ inputs.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: inputs.os == 'ubuntu-latest'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config
+
+      - name: Build launcher
+        if: inputs.target == 'launcher' || inputs.target == 'portable'
+        working-directory: launcher
+        run: cargo build --release --locked --bin horizon-launcher
+
+      - name: Build client
+        if: inputs.target == 'client' || inputs.target == 'portable'
+        run: cargo build --release --locked -p horizon-client
+
+      - name: Package portable build (Windows)
+        if: inputs.target == 'portable' && inputs.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/horizon-portable | Out-Null
+          Copy-Item launcher/target/release/horizon-launcher.exe dist/horizon-portable/
+          Copy-Item target/release/horizon-client.exe dist/horizon-portable/
+          Compress-Archive -Path dist/horizon-portable/* -DestinationPath dist/horizon-portable-windows.zip
+
+      - name: Package portable build (Linux)
+        if: inputs.target == 'portable' && inputs.os == 'ubuntu-latest'
+        run: |
+          mkdir -p dist/horizon-portable
+          cp launcher/target/release/horizon-launcher dist/horizon-portable/
+          cp target/release/horizon-client dist/horizon-portable/
+          tar -czf dist/horizon-portable-linux.tar.gz -C dist horizon-portable
+
+      - name: Package portable build (macOS)
+        if: inputs.target == 'portable' && inputs.os == 'macos-latest'
+        run: |
+          mkdir -p dist/horizon-portable
+          cp launcher/target/release/horizon-launcher dist/horizon-portable/
+          cp target/release/horizon-client dist/horizon-portable/
+          (cd dist && zip -r horizon-portable-macos.zip horizon-portable)
+
+      - name: Upload portable build
+        if: inputs.target == 'portable'
+        uses: actions/upload-artifact@v4
+        with:
+          name: horizon-portable-${{ inputs.os }}
+          path: dist/horizon-portable-*
+
+      - name: Upload launcher
+        if: inputs.target == 'launcher'
+        uses: actions/upload-artifact@v4
+        with:
+          name: horizon-launcher-${{ inputs.os }}
+          path: launcher/target/release/horizon-launcher*
+
+      - name: Upload client
+        if: inputs.target == 'client'
+        uses: actions/upload-artifact@v4
+        with:
+          name: horizon-client-${{ inputs.os }}
+          path: target/release/horizon-client*
