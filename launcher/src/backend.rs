@@ -3403,7 +3403,7 @@ fn prune_versions(candidates: Vec<String>) -> Vec<String> {
 pub fn minecraft_dir(requested: Option<PathBuf>) -> Result<PathBuf, String> {
     let settings = Settings::load();
     Ok(requested
-        .or(settings.minecraft_jar)
+        
         .or(settings.minecraft_dir)
         .or_else(default_minecraft_dir)
         .unwrap_or_else(|| prepare::artifacts::minecraft_dir(None)))
