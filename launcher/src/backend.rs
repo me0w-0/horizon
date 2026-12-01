@@ -2190,6 +2190,8 @@ fn download_for_owner(
 ) -> Result<(), String> {
     let mut accounts = account::Accounts::load();
     // Any account that owns the game may download it (`launch`), not only the one that plays.
+    // The strict gate, never `launch_for_game`: the developer option that lets offline names
+    // play without an owner must not download the game for them.
     let pass = account::launch(
         &account::Endpoints::live(),
         account::client_id().as_deref(),
@@ -2562,7 +2564,11 @@ pub fn preparer(
     let version = game_version(tag);
     let dir = version_dir(tag);
     let reused = prepare::artifacts::reuse_imported(&dir, &|line| log(line.to_string()))?;
-    let chosen = minecraft.to_path_buf();
+    // A chosen jar file stands for the folder it is in.
+    let chosen = match minecraft.is_file() {
+        true => minecraft.parent().unwrap_or(minecraft).to_path_buf(),
+        false => minecraft.to_path_buf(),
+    };
     // Resolved even when the game files are reused: the assets still come from the install.
     let minecraft = {
         let pins = read_json(&dir.join("research-lock.json"))
@@ -2577,7 +2583,11 @@ pub fn preparer(
         );
         let fetch = crate::downloads::install_metadata;
         let linked = data_dir().join(sources::LINKED);
-        if from == MinecraftFrom::Mojang {
+        // Without a signed-in owner, Mojang's download can't happen: the player's own install
+        // is used instead.
+        let mojang =
+            from == MinecraftFrom::Mojang && account::Accounts::load().has_owner(account::store());
+        if mojang {
             // Straight from Mojang (what is already there and whole is kept), for an owner only.
             download_for_owner(&pins, &own, &fetch, log)
                 .map_err(|e| e.trim_start_matches("\n  • ").to_string())?;
@@ -2587,15 +2597,19 @@ pub fn preparer(
             // Otherwise a library this version already imported needn't be in the folder.
             let imported = prepare::artifacts::Lock::read(&dir).map(|lock| lock.directory);
             let whole = imported.as_ref().ok().filter(|_| !reused);
-            let resolved = sources::resolve(
-                minecraft,
-                &pins,
-                &known,
-                &linked,
-                whole.map(PathBuf::as_path),
-                &fetch,
-                log,
-            );
+            let resolved = if minecraft.is_file() {
+                sources::from_jar(minecraft, &pins, &linked, &fetch, log)
+            } else {
+                sources::resolve(
+                    minecraft,
+                    &pins,
+                    &known,
+                    &linked,
+                    whole.map(PathBuf::as_path),
+                    &fetch,
+                    log,
+                )
+            };
             if reused {
                 assets_folder(resolved, &chosen, &version, log)
             } else {
@@ -3387,8 +3401,10 @@ fn prune_versions(candidates: Vec<String>) -> Vec<String> {
 /// The Minecraft folder to prepare from: the one given, the one chosen in the launcher, or the
 /// official launcher's default. It may be absent when imported files can be reused.
 pub fn minecraft_dir(requested: Option<PathBuf>) -> Result<PathBuf, String> {
+    let settings = Settings::load();
     Ok(requested
-        .or(Settings::load().minecraft_dir)
+        .or(settings.minecraft_jar)
+        .or(settings.minecraft_dir)
         .or_else(default_minecraft_dir)
         .unwrap_or_else(|| prepare::artifacts::minecraft_dir(None)))
 }
