@@ -39,7 +39,7 @@ jobs:
 
       - name: Build client
         if: inputs.target == 'client' || inputs.target == 'portable'
-        run: cargo build --release --locked -p horizon-client --bin horizon-client
+        run: cargo build --release --locked -p horizon-game --bin horizon-client
 
       - name: Package portable build (Windows)
         if: inputs.target == 'portable' && inputs.os == 'windows-latest'
