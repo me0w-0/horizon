@@ -630,8 +630,9 @@ impl Launcher {
             say("reading the sign-in", tr("Reading the sign-in…"));
             let session = if horizon_launcher::developer_offline::enabled(&tag) {
                 Ok(None)
+           
             } else {
-                account::session_for_game(&backend::game_home()).map(Some)
+                account::session_for_game(&backend::game_home(), false).map(Some)
             };
             say("starting the game", tr("Starting the game…"));
             let _ = tx.send(Msg::Session(session));

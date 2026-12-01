@@ -13,7 +13,9 @@ impl Launcher {
 
     pub(super) fn play_as(&mut self, uuid: &str) {
         let mut accounts = Accounts::load();
-        let done = accounts.play_as(uuid).and_then(|()| accounts.save());
+        let done = accounts
+            .play_as(account::store(), account::Player::Microsoft(uuid.to_string()))
+            .and_then(|()| accounts.save());
         match done {
             Ok(()) => self.accounts = accounts,
             Err(e) => self.sign_in_state = Some(SignInState::Done(Err(e))),
